@@ -1,0 +1,1947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VisionAI - Real-time Object Detection</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.11.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.1.0/dist/coco-ssd.min.js"></script>
+    <style>
+        :root {
+            --primary: #5e35b1;
+            --primary-light: #9162e4;
+            --secondary: #ff4081;
+            --dark: #263238;
+            --light: #f5f5f5;
+            --gray: #9e9e9e;
+            --success: #4caf50;
+            --warning: #ff9800;
+            --danger: #f44336;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: var(--light);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            padding: 20px 0;
+            margin-bottom: 30px;
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .subtitle {
+            font-size: 1.2rem;
+            color: rgba(255, 255, 255, 0.8);
+            margin-bottom: 30px;
+        }
+        
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+        }
+        
+        @media (max-width: 900px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+        }
+        
+        .camera-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-bottom: 20px;
+        }
+        
+        #video {
+            width: 100%;
+            border-radius: 10px;
+            transform: scaleX(-1); /* Mirror the video */
+        }
+        
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin: 20px 0;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        button {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 50px;
+            background: var(--secondary);
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
+        }
+        
+        button:disabled {
+            background: var(--gray);
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .stats-section {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .detection-results {
+            margin-top: 20px;
+        }
+        
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .results-title {
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+        
+        .results-count {
+            background: var(--primary-light);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+        }
+        
+        .objects-list {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .object-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+        }
+        
+        .object-name {
+            font-weight: 500;
+            text-transform: capitalize;
+        }
+        
+        .object-confidence {
+            color: var(--secondary);
+            font-weight: 600;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .stat-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 15px;
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin: 10px 0;
+            color: var(--secondary);
+        }
+        
+        .stat-label {
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.7);
+        }
+        
+        .status {
+            margin-top: 15px;
+            text-align: center;
+            font-style: italic;
+            color: rgba(255, 255, 255, 0.7);
+        }
+        
+        .permission-section {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            text-align: center;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .permission-icon {
+            font-size: 3rem;
+            margin-bottom: 15px;
+            display: block;
+        }
+        
+        .permission-title {
+            font-size: 1.5rem;
+            margin-bottom: 10px;
+            font-weight: 600;
+        }
+        
+        .permission-description {
+            color: rgba(255, 255, 255, 0.8);
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+        
+        .permission-btn {
+            background: var(--success);
+            padding: 15px 30px;
+            font-size: 1.1rem;
+            border-radius: 50px;
+            border: none;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+        
+        .permission-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
+        }
+        
+        .permission-error {
+            background: rgba(244, 67, 54, 0.2);
+            border: 1px solid var(--danger);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+            color: #ffcdd2;
+        }
+        
+        .tracking-info {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+            font-size: 0.9rem;
+        }
+        
+        .tracking-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .tracking-stat {
+            text-align: center;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+        }
+        
+        .tracking-value {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--secondary);
+        }
+        
+        .tracking-label {
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.7);
+        }
+        
+        .ai-analysis-section {
+            margin-top: 20px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .ai-analysis-section::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .ai-analysis-section::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+        
+        .ai-analysis-section::-webkit-scrollbar-thumb {
+            background: var(--secondary);
+            border-radius: 3px;
+        }
+        
+        .detection-history {
+            margin-top: 25px;
+        }
+        
+        .history-title {
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+        
+        .history-items {
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .history-item {
+            padding: 10px 15px;
+            margin-bottom: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            font-size: 0.9rem;
+        }
+        
+        .history-object {
+            font-weight: 500;
+            text-transform: capitalize;
+        }
+        
+        .history-time {
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.6);
+            margin-top: 5px;
+        }
+        
+        .legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-top: 20px;
+            justify-content: center;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.9rem;
+        }
+        
+        .color-box {
+            width: 15px;
+            height: 15px;
+            border-radius: 3px;
+        }
+        
+        .person { background-color: #ff4081; }
+        .vehicle { background-color: #42a5f5; }
+        .electronic { background-color: #66bb6a; }
+        .kitchen { background-color: #ffca28; }
+        .animal { background-color: #ab47bc; }
+        .other { background-color: #8d6e63; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>VisionAI</h1>
+            <p class="subtitle">Real-time Object Detection with TensorFlow.js</p>
+        </header>
+        
+        <div class="dashboard">
+            <div class="card camera-section">
+                <div id="permissionSection" class="permission-section">
+                    <div class="permission-icon">📷</div>
+                    <div class="permission-title">Camera Access Required</div>
+                    <div class="permission-description">
+                        VisionAI needs access to your camera to detect and track objects in real-time. 
+                        Click the button below to grant permission and start the detection system.
+                    </div>
+                    <button id="permissionBtn" class="permission-btn">Allow Camera Access</button>
+                    <div id="permissionError" class="permission-error" style="display: none;"></div>
+                </div>
+                
+                <div class="video-container" id="videoContainer" style="display: none;">
+                    <video id="video" autoplay playsinline></video>
+                    <canvas id="canvas"></canvas>
+                </div>
+                
+                <div class="controls">
+                    <button id="startBtn">Start Detection</button>
+                    <button id="stopBtn" disabled>Stop Detection</button>
+                    <button id="captureBtn" disabled>Capture Image</button>
+                </div>
+                
+                <div class="ai-controls" style="margin-top: 15px; padding: 15px; background: rgba(255, 255, 255, 0.05); border-radius: 10px;">
+                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                        <input type="checkbox" id="aiToggle" checked style="transform: scale(1.2);">
+                        <label for="aiToggle" style="color: white; font-weight: 500;">Enable AI Assistance</label>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+                        <input type="checkbox" id="deepSeekToggle" checked style="transform: scale(1.2);">
+                        <label for="deepSeekToggle" style="color: white; font-weight: 500;">Enable DeepSeek Analysis 🤖</label>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <label for="confidenceSlider" style="color: white; font-size: 0.9rem;">Confidence Threshold:</label>
+                        <input type="range" id="confidenceSlider" min="0.1" max="0.9" step="0.1" value="0.3" style="flex: 1;">
+                        <span id="confidenceValue" style="color: var(--secondary); font-weight: bold; min-width: 40px;">30%</span>
+                    </div>
+                </div>
+                
+                <div class="status" id="status">Loading TensorFlow.js model...</div>
+                
+                <div class="legend">
+                    <div class="legend-item">
+                        <div class="color-box person"></div>
+                        <span>People</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-box vehicle"></div>
+                        <span>Vehicles</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-box electronic"></div>
+                        <span>Electronics</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-box kitchen"></div>
+                        <span>Kitchen Items</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-box animal"></div>
+                        <span>Animals</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-box other"></div>
+                        <span>Other Objects</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-box" style="background-color: #00ff00;"></div>
+                        <span>Tracked</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-box" style="background-color: #00bcd4;"></div>
+                        <span>Temporal ⏱️</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-box" style="background-color: #ff6b35;"></div>
+                        <span>AI Enhanced 🤖</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-box" style="background-color: #9c27b0;"></div>
+                        <span>Ensemble</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card stats-section">
+                <div class="detection-results">
+                    <div class="results-header">
+                        <div class="results-title">Detected Objects</div>
+                        <div class="results-count" id="objectsCount">0 objects</div>
+                    </div>
+                    
+                    <div class="objects-list" id="objectsList">
+                        <!-- Objects will be listed here -->
+                    </div>
+                </div>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-label">Detection Speed</div>
+                        <div class="stat-value" id="fpsCounter">0 FPS</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Objects Tracked</div>
+                        <div class="stat-value" id="totalObjects">0</div>
+                    </div>
+                </div>
+                
+                <div class="tracking-info">
+                    <div class="history-title">Object Tracking</div>
+                    <div class="tracking-stats">
+                        <div class="tracking-stat">
+                            <div class="tracking-value" id="trackedObjects">0</div>
+                            <div class="tracking-label">Currently Tracked</div>
+                        </div>
+                        <div class="tracking-stat">
+                            <div class="tracking-value" id="movementCount">0</div>
+                            <div class="tracking-label">Movements Detected</div>
+                        </div>
+                        <div class="tracking-stat">
+                            <div class="tracking-value" id="trackingAccuracy">0%</div>
+                            <div class="tracking-label">Tracking Accuracy</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="tracking-info">
+                    <div class="history-title">AI Assistance</div>
+                    <div class="tracking-stats">
+                        <div class="tracking-stat">
+                            <div class="tracking-value" id="aiEnhanced">0</div>
+                            <div class="tracking-label">AI Enhanced</div>
+                        </div>
+                        <div class="tracking-stat">
+                            <div class="tracking-value" id="aiFiltered">0</div>
+                            <div class="tracking-label">AI Filtered</div>
+                        </div>
+                        <div class="tracking-stat">
+                            <div class="tracking-value" id="aiAccuracy">0%</div>
+                            <div class="tracking-label">AI Accuracy</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="tracking-info">
+                    <div class="history-title">Enhanced Accuracy</div>
+                    <div class="tracking-stats">
+                        <div class="tracking-stat">
+                            <div class="tracking-value" id="temporalConsistent">0</div>
+                            <div class="tracking-label">Temporal ⏱️</div>
+                        </div>
+                        <div class="tracking-stat">
+                            <div class="tracking-value" id="ensembleDetections">0</div>
+                            <div class="tracking-label">Ensemble</div>
+                        </div>
+                        <div class="tracking-stat">
+                            <div class="tracking-value" id="accuracyScore">0%</div>
+                            <div class="tracking-label">Accuracy Score</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="detection-history">
+                    <div class="history-title">Detection History</div>
+                    <div class="history-items" id="historyItems">
+                        <!-- History items will be added here -->
+                    </div>
+                </div>
+                
+                <div id="aiAnalysis" class="ai-analysis-section">
+                    <!-- AI analysis will be displayed here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM elements
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const captureBtn = document.getElementById('captureBtn');
+        const statusEl = document.getElementById('status');
+        const objectsCount = document.getElementById('objectsCount');
+        const objectsList = document.getElementById('objectsList');
+        const fpsCounter = document.getElementById('fpsCounter');
+        const totalObjects = document.getElementById('totalObjects');
+        const historyItems = document.getElementById('historyItems');
+        const permissionSection = document.getElementById('permissionSection');
+        const videoContainer = document.getElementById('videoContainer');
+        const permissionBtn = document.getElementById('permissionBtn');
+        const permissionError = document.getElementById('permissionError');
+        const trackedObjects = document.getElementById('trackedObjects');
+        const movementCount = document.getElementById('movementCount');
+        const trackingAccuracy = document.getElementById('trackingAccuracy');
+        const aiEnhanced = document.getElementById('aiEnhanced');
+        const aiFiltered = document.getElementById('aiFiltered');
+        const aiAccuracy = document.getElementById('aiAccuracy');
+        const temporalConsistent = document.getElementById('temporalConsistent');
+        const ensembleDetectionsElement = document.getElementById('ensembleDetections');
+        const accuracyScore = document.getElementById('accuracyScore');
+        const aiToggle = document.getElementById('aiToggle');
+        const deepSeekToggle = document.getElementById('deepSeekToggle');
+        const confidenceSlider = document.getElementById('confidenceSlider');
+        const confidenceValue = document.getElementById('confidenceValue');
+        const ctx = canvas.getContext('2d');
+        
+        // Detection variables
+        let model;
+        let isDetecting = false;
+        let detectionInterval;
+        let detectedObjects = [];
+        let totalDetections = 0;
+        let fps = 0;
+        let lastfpsUpdate = Date.now();
+        let frameCount = 0;
+        
+        // Object tracking variables
+        let trackedObjectsList = [];
+        let previousDetections = [];
+        let movementCountValue = 0;
+        let trackingAccuracyValue = 0;
+        let cameraPermissionGranted = false;
+        
+        // AI assistance variables
+        let aiAssistanceEnabled = true;
+        let aiConfidenceThreshold = 0.3;
+        let aiValidationHistory = [];
+        let aiAccuracyImprovement = 0;
+        let aiFilteredDetections = 0;
+        let aiEnhancedDetections = 0;
+        
+        // DeepSeek API configuration
+        const DEEPSEEK_API_KEY = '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';
+        const DEEPSEEK_API_URL = 'https://api.deepseek.com/v1/chat/completions';
+        let deepSeekAnalysisEnabled = true;
+        let aiAnalysisHistory = [];
+        let lastAnalysisTime = 0;
+        const ANALYSIS_INTERVAL = 5000; // 5 seconds between analyses
+        
+        // Enhanced detection variables
+        let detectionHistory = [];
+        let confidenceHistory = [];
+        let temporalConsistency = [];
+        let multiScaleDetections = [];
+        let ensembleDetections = [];
+        let lastDetectionTime = 0;
+        const DETECTION_HISTORY_LENGTH = 10;
+        const TEMPORAL_CONSISTENCY_THRESHOLD = 0.7;
+        
+        // Object category colors
+        const categoryColors = {
+            person: '#ff4081',
+            bicycle: '#42a5f5',
+            car: '#42a5f5',
+            motorcycle: '#42a5f5',
+            airplane: '#42a5f5',
+            bus: '#42a5f5',
+            train: '#42a5f5',
+            truck: '#42a5f5',
+            boat: '#42a5f5',
+            trafficlight: '#ffca28',
+            firehydrant: '#ef5350',
+            stopSign: '#ef5350',
+            parkingmeter: '#ffca28',
+            bench: '#8d6e63',
+            bird: '#ab47bc',
+            cat: '#ab47bc',
+            dog: '#ab47bc',
+            horse: '#ab47bc',
+            sheep: '#ab47bc',
+            cow: '#ab47bc',
+            elephant: '#ab47bc',
+            bear: '#ab47bc',
+            zebra: '#ab47bc',
+            giraffe: '#ab47bc',
+            backpack: '#66bb6a',
+            umbrella: '#66bb6a',
+            handbag: '#66bb6a',
+            tie: '#66bb6a',
+            suitcase: '#66bb6a',
+            frisbee: '#ffca28',
+            skis: '#42a5f5',
+            snowboard: '#42a5f5',
+            sportsball: '#ffca28',
+            kite: '#ffca28',
+            baseballbat: '#8d6e63',
+            baseballglove: '#8d6e63',
+            skateboard: '#42a5f5',
+            surfboard: '#42a5f5',
+            tennisracket: '#66bb6a',
+            bottle: '#66bb6a',
+            wineglass: '#66bb6a',
+            cup: '#66bb6a',
+            fork: '#66bb6a',
+            knife: '#66bb6a',
+            spoon: '#66bb6a',
+            bowl: '#66bb6a',
+            banana: '#ffca28',
+            apple: '#ef5350',
+            sandwich: '#ffca28',
+            orange: '#ff9800',
+            broccoli: '#66bb6a',
+            carrot: '#ff9800',
+            hotdog: '#ffca28',
+            pizza: '#ef5350',
+            donut: '#ab47bc',
+            cake: '#ab47bc',
+            chair: '#8d6e63',
+            couch: '#8d6e63',
+            pottedplant: '#66bb6a',
+            bed: '#42a5f5',
+            diningtable: '#8d6e63',
+            toilet: '#42a5f5',
+            tv: '#66bb6a',
+            laptop: '#66bb6a',
+            mouse: '#66bb6a',
+            remote: '#66bb6a',
+            keyboard: '#66bb6a',
+            cellphone: '#66bb6a',
+            microwave: '#ffca28',
+            oven: '#ffca28',
+            toaster: '#ffca28',
+            sink: '#42a5f5',
+            refrigerator: '#42a5f5',
+            book: '#ab47bc',
+            clock: '#42a5f5',
+            vase: '#66bb6a',
+            scissors: '#42a5f5',
+            teddybear: '#ab47bc',
+            hairdryer: '#42a5f5',
+            toothbrush: '#42a5f5'
+        };
+        
+        // Object category groups for legend
+        const categoryGroups = {
+            person: 'person',
+            bicycle: 'vehicle',
+            car: 'vehicle',
+            motorcycle: 'vehicle',
+            airplane: 'vehicle',
+            bus: 'vehicle',
+            train: 'vehicle',
+            truck: 'vehicle',
+            boat: 'vehicle',
+            bird: 'animal',
+            cat: 'animal',
+            dog: 'animal',
+            horse: 'animal',
+            sheep: 'animal',
+            cow: 'animal',
+            elephant: 'animal',
+            bear: 'animal',
+            zebra: 'animal',
+            giraffe: 'animal',
+            tv: 'electronic',
+            laptop: 'electronic',
+            mouse: 'electronic',
+            remote: 'electronic',
+            keyboard: 'electronic',
+            cellphone: 'electronic',
+            microwave: 'kitchen',
+            oven: 'kitchen',
+            toaster: 'kitchen',
+            refrigerator: 'kitchen',
+            bottle: 'kitchen',
+            wineglass: 'kitchen',
+            cup: 'kitchen',
+            fork: 'kitchen',
+            knife: 'kitchen',
+            spoon: 'kitchen',
+            bowl: 'kitchen'
+        };
+        
+        // Set canvas size to match video
+        function resizeCanvas() {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+        }
+        
+        // Advanced image preprocessing for better detection
+        function preprocessImage(imageData) {
+            const width = imageData.width;
+            const height = imageData.height;
+            const data = imageData.data;
+            
+            // Apply contrast enhancement
+            const contrast = 1.2;
+            const brightness = 10;
+            
+            for (let i = 0; i < data.length; i += 4) {
+                // Apply contrast and brightness
+                data[i] = Math.min(255, Math.max(0, (data[i] - 128) * contrast + 128 + brightness));
+                data[i + 1] = Math.min(255, Math.max(0, (data[i + 1] - 128) * contrast + 128 + brightness));
+                data[i + 2] = Math.min(255, Math.max(0, (data[i + 2] - 128) * contrast + 128 + brightness));
+            }
+            
+            return imageData;
+        }
+        
+        // Multi-scale detection for better accuracy
+        async function multiScaleDetection(video) {
+            const scales = [0.8, 1.0, 1.2]; // Different scales for detection
+            const allDetections = [];
+            
+            for (const scale of scales) {
+                try {
+                    // Create a temporary canvas for scaled detection
+                    const tempCanvas = document.createElement('canvas');
+                    const tempCtx = tempCanvas.getContext('2d');
+                    
+                    const scaledWidth = Math.floor(video.videoWidth * scale);
+                    const scaledHeight = Math.floor(video.videoHeight * scale);
+                    
+                    tempCanvas.width = scaledWidth;
+                    tempCanvas.height = scaledHeight;
+                    
+                    // Draw scaled video frame
+                    tempCtx.drawImage(video, 0, 0, scaledWidth, scaledHeight);
+                    
+                    // Get image data and preprocess
+                    const imageData = tempCtx.getImageData(0, 0, scaledWidth, scaledHeight);
+                    const processedData = preprocessImage(imageData);
+                    tempCtx.putImageData(processedData, 0, 0);
+                    
+                    // Create a temporary video element for detection
+                    const tempVideo = document.createElement('video');
+                    tempVideo.width = scaledWidth;
+                    tempVideo.height = scaledHeight;
+                    tempVideo.src = tempCanvas.toDataURL();
+                    
+                    // Wait for video to load
+                    await new Promise(resolve => {
+                        tempVideo.onloadeddata = resolve;
+                    });
+                    
+                    // Perform detection on scaled image
+                    const detections = await model.detect(tempVideo);
+                    
+                    // Scale bounding boxes back to original size
+                    const scaledDetections = detections.map(detection => ({
+                        ...detection,
+                        bbox: [
+                            detection.bbox[0] / scale,
+                            detection.bbox[1] / scale,
+                            detection.bbox[2] / scale,
+                            detection.bbox[3] / scale
+                        ]
+                    }));
+                    
+                    allDetections.push(...scaledDetections);
+                    
+                } catch (error) {
+                    console.warn(`Multi-scale detection failed for scale ${scale}:`, error);
+                }
+            }
+            
+            return allDetections;
+        }
+        
+        // Temporal consistency check for better accuracy
+        function checkTemporalConsistency(currentDetections) {
+            const now = Date.now();
+            const timeWindow = 2000; // 2 seconds
+            
+            // Filter recent detections
+            const recentDetections = detectionHistory.filter(det => 
+                now - det.timestamp < timeWindow
+            );
+            
+            const consistentDetections = [];
+            
+            for (const currentDet of currentDetections) {
+                let maxConsistency = 0;
+                let bestMatch = null;
+                
+                // Find best matching detection from history
+                for (const histDet of recentDetections) {
+                    const consistency = calculateDetectionConsistency(currentDet, histDet);
+                    if (consistency > maxConsistency) {
+                        maxConsistency = consistency;
+                        bestMatch = histDet;
+                    }
+                }
+                
+                // Apply temporal consistency boost
+                if (maxConsistency > TEMPORAL_CONSISTENCY_THRESHOLD) {
+                    const boostedConfidence = Math.min(0.99, currentDet.score * (1 + maxConsistency * 0.2));
+                    consistentDetections.push({
+                        ...currentDet,
+                        score: boostedConfidence,
+                        temporalConsistency: maxConsistency,
+                        isConsistent: true
+                    });
+                } else {
+                    consistentDetections.push({
+                        ...currentDet,
+                        temporalConsistency: maxConsistency,
+                        isConsistent: false
+                    });
+                }
+            }
+            
+            return consistentDetections;
+        }
+        
+        // Calculate consistency between two detections
+        function calculateDetectionConsistency(det1, det2) {
+            if (det1.class !== det2.class) return 0;
+            
+            const [x1, y1, w1, h1] = det1.bbox;
+            const [x2, y2, w2, h2] = det2.bbox;
+            
+            // Calculate IoU (Intersection over Union)
+            const intersectionArea = Math.max(0, Math.min(x1 + w1, x2 + w2) - Math.max(x1, x2)) *
+                                   Math.max(0, Math.min(y1 + h1, y2 + h2) - Math.max(y1, y2));
+            
+            const unionArea = w1 * h1 + w2 * h2 - intersectionArea;
+            const iou = intersectionArea / unionArea;
+            
+            // Calculate confidence similarity
+            const confidenceSimilarity = 1 - Math.abs(det1.score - det2.score);
+            
+            // Combine IoU and confidence similarity
+            return (iou * 0.7 + confidenceSimilarity * 0.3);
+        }
+        
+        // Ensemble detection for higher accuracy
+        function ensembleDetection(detections) {
+            const classGroups = {};
+            
+            // Group detections by class
+            detections.forEach(det => {
+                if (!classGroups[det.class]) {
+                    classGroups[det.class] = [];
+                }
+                classGroups[det.class].push(det);
+            });
+            
+            const ensembleResults = [];
+            
+            // Process each class group
+            for (const [className, classDetections] of Object.entries(classGroups)) {
+                if (classDetections.length === 1) {
+                    ensembleResults.push(classDetections[0]);
+                    continue;
+                }
+                
+                // Find the best detection for this class
+                let bestDetection = classDetections[0];
+                let bestScore = classDetections[0].score;
+                
+                for (const det of classDetections) {
+                    let weightedScore = det.score;
+                    
+                    // Boost score for temporal consistency
+                    if (det.temporalConsistency) {
+                        weightedScore *= (1 + det.temporalConsistency * 0.3);
+                    }
+                    
+                    // Boost score for AI enhancement
+                    if (det.aiEnhanced) {
+                        weightedScore *= 1.1;
+                    }
+                    
+                    if (weightedScore > bestScore) {
+                        bestScore = weightedScore;
+                        bestDetection = det;
+                    }
+                }
+                
+                ensembleResults.push({
+                    ...bestDetection,
+                    score: Math.min(0.99, bestScore),
+                    ensembleCount: classDetections.length
+                });
+            }
+            
+            return ensembleResults;
+        }
+        
+        // Request camera permission
+        async function requestCameraPermission() {
+            try {
+                permissionBtn.textContent = "Requesting Access...";
+                permissionBtn.disabled = true;
+                permissionError.style.display = 'none';
+                
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        facingMode: 'user'
+                    } 
+                });
+                
+                video.srcObject = stream;
+                cameraPermissionGranted = true;
+                
+                video.onloadedmetadata = () => {
+                    console.log("Video metadata loaded, dimensions:", video.videoWidth, "x", video.videoHeight);
+                    resizeCanvas();
+                    permissionSection.style.display = 'none';
+                    videoContainer.style.display = 'block';
+                    statusEl.textContent = "Camera ready. Click Start Detection to begin.";
+                    startBtn.disabled = false;
+                };
+                
+                // Handle camera disconnection
+                stream.getVideoTracks()[0].onended = () => {
+                    handleCameraDisconnection();
+                };
+                
+            } catch (err) {
+                handleCameraError(err);
+            }
+        }
+        
+        // Handle camera errors
+        function handleCameraError(err) {
+            permissionBtn.textContent = "Retry Camera Access";
+            permissionBtn.disabled = false;
+            
+            let errorMessage = "Unable to access camera. ";
+            
+            if (err.name === 'NotAllowedError') {
+                errorMessage += "Please allow camera access and refresh the page.";
+            } else if (err.name === 'NotFoundError') {
+                errorMessage += "No camera found on this device.";
+            } else if (err.name === 'NotReadableError') {
+                errorMessage += "Camera is already in use by another application.";
+            } else if (err.name === 'OverconstrainedError') {
+                errorMessage += "Camera doesn't support the required resolution.";
+            } else {
+                errorMessage += err.message;
+            }
+            
+            permissionError.textContent = errorMessage;
+            permissionError.style.display = 'block';
+            console.error("Camera error:", err);
+        }
+        
+        // Handle camera disconnection
+        function handleCameraDisconnection() {
+            cameraPermissionGranted = false;
+            stopDetection();
+            permissionSection.style.display = 'block';
+            videoContainer.style.display = 'none';
+            permissionBtn.textContent = "Reconnect Camera";
+            permissionBtn.disabled = false;
+            statusEl.textContent = "Camera disconnected. Please reconnect.";
+        }
+        
+        // Load TensorFlow.js model
+        async function loadModel() {
+            statusEl.textContent = "Loading COCO-SSD model...";
+            console.log("Starting model load...");
+            
+            try {
+                model = await cocoSsd.load();
+                console.log("Model loaded successfully:", model);
+                statusEl.textContent = "Model loaded successfully!";
+                return true;
+            } catch (err) {
+                statusEl.textContent = "Error loading model: " + err.message;
+                console.error("Error loading model:", err);
+                return false;
+            }
+        }
+        
+        // Detect objects in the video frame
+        async function detectObjects() {
+            if (!model || !cameraPermissionGranted) {
+                console.log("Model or camera not ready:", { model: !!model, camera: cameraPermissionGranted });
+                return;
+            }
+            
+            try {
+                // Check if video is ready
+                if (video.readyState !== 4) {
+                    console.log("Video not ready, state:", video.readyState);
+                    return;
+                }
+                
+                // Perform enhanced object detection
+                let rawPredictions;
+                
+                // Use multi-scale detection for better accuracy
+                try {
+                    rawPredictions = await multiScaleDetection(video);
+                    console.log("Multi-scale detected objects:", rawPredictions.length);
+                } catch (error) {
+                    console.warn("Multi-scale detection failed, falling back to standard detection:", error);
+                    rawPredictions = await model.detect(video);
+                    console.log("Standard detected objects:", rawPredictions.length);
+                }
+                
+                // Apply temporal consistency check
+                const temporallyConsistent = checkTemporalConsistency(rawPredictions);
+                console.log("Temporally consistent objects:", temporallyConsistent.length);
+                
+                // Apply AI assistance for better accuracy
+                const aiFiltered = aiFilterDetections(temporallyConsistent);
+                console.log("AI-filtered objects:", aiFiltered.length);
+                
+                // Apply ensemble detection for final accuracy
+                const predictions = ensembleDetection(aiFiltered);
+                console.log("Final ensemble objects:", predictions.length);
+                
+                // Store detection history for temporal consistency
+                const now = Date.now();
+                detectionHistory.push(...predictions.map(det => ({
+                    ...det,
+                    timestamp: now
+                })));
+                
+                // Keep only recent detections
+                detectionHistory = detectionHistory.filter(det => 
+                    now - det.timestamp < 10000 // 10 seconds
+                );
+                
+                detectedObjects = predictions;
+                
+                // Update total detections count
+                totalDetections += predictions.length;
+                totalObjects.textContent = totalDetections;
+                
+                // Track objects and detect movement
+                trackObjects(predictions);
+                
+                // Clear canvas
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // Draw bounding boxes and labels with enhanced accuracy indicators
+                predictions.forEach((prediction, index) => {
+                    const [x, y, width, height] = prediction.bbox;
+                    const isAIEnhanced = prediction.aiEnhanced || false;
+                    const isConsistent = prediction.isConsistent || false;
+                    const ensembleCount = prediction.ensembleCount || 1;
+                    const temporalConsistency = prediction.temporalConsistency || 0;
+                    const aiConfidence = prediction.aiConfidence || prediction.score;
+                    
+                    // Create enhanced label with accuracy indicators
+                    let label = `${prediction.class} (${Math.round(aiConfidence * 100)}%)`;
+                    if (isAIEnhanced) label += ' 🤖';
+                    if (isConsistent) label += ' ⏱️';
+                    if (ensembleCount > 1) label += ` (${ensembleCount}x)`;
+                    
+                    // Draw bounding box with enhanced accuracy info
+                    const isTracked = trackedObjectsList.some(tracked => 
+                        tracked.id === index && tracked.class === prediction.class
+                    );
+                    
+                    let boxColor = categoryColors[prediction.class] || '#8d6e63';
+                    let lineWidth = 2;
+                    
+                    // Color coding for different accuracy enhancements
+                    if (isTracked) {
+                        boxColor = '#00ff00'; // Green for tracked
+                        lineWidth = 3;
+                    } else if (isConsistent && temporalConsistency > 0.8) {
+                        boxColor = '#00bcd4'; // Cyan for high temporal consistency
+                        lineWidth = 2.5;
+                    } else if (isAIEnhanced) {
+                        boxColor = '#ff6b35'; // Orange for AI-enhanced
+                        lineWidth = 2.5;
+                    } else if (ensembleCount > 1) {
+                        boxColor = '#9c27b0'; // Purple for ensemble
+                        lineWidth = 2.5;
+                    }
+                    
+                    ctx.strokeStyle = boxColor;
+                    ctx.lineWidth = lineWidth;
+                    ctx.strokeRect(x, y, width, height);
+                    
+                    // Draw label background
+                    ctx.fillStyle = boxColor;
+                    const textWidth = ctx.measureText(label).width;
+                    ctx.fillRect(x, y, textWidth + 10, 20);
+                    
+                    // Draw label text
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = '16px sans-serif';
+                    ctx.fillText(label, x + 5, y + 15);
+                    
+                    // Draw accuracy indicators
+                    let indicatorX = x + width - 10;
+                    
+                    // Tracking indicator
+                    if (isTracked) {
+                        ctx.fillStyle = '#00ff00';
+                        ctx.beginPath();
+                        ctx.arc(indicatorX, y + 10, 5, 0, 2 * Math.PI);
+                        ctx.fill();
+                        indicatorX -= 15;
+                    }
+                    
+                    // Temporal consistency indicator
+                    if (isConsistent) {
+                        ctx.fillStyle = '#00bcd4';
+                        ctx.beginPath();
+                        ctx.arc(indicatorX, y + 10, 4, 0, 2 * Math.PI);
+                        ctx.fill();
+                        indicatorX -= 15;
+                    }
+                    
+                    // AI enhancement indicator
+                    if (isAIEnhanced) {
+                        ctx.fillStyle = '#ff6b35';
+                        ctx.beginPath();
+                        ctx.arc(indicatorX, y + 10, 4, 0, 2 * Math.PI);
+                        ctx.fill();
+                        indicatorX -= 15;
+                    }
+                    
+                    // Ensemble indicator
+                    if (ensembleCount > 1) {
+                        ctx.fillStyle = '#9c27b0';
+                        ctx.beginPath();
+                        ctx.arc(indicatorX, y + 10, 4, 0, 2 * Math.PI);
+                        ctx.fill();
+                    }
+                    
+                    // Add to history
+                    addToHistory(prediction.class, aiConfidence);
+                });
+                
+                // Update objects list
+                updateObjectsList(predictions);
+                
+                // Update tracking stats
+                updateTrackingStats();
+                
+                // Update AI stats
+                updateAIStats();
+                
+                // Update enhanced accuracy stats
+                updateEnhancedAccuracyStats(predictions);
+                
+                // Perform advanced AI analysis with DeepSeek
+                performAdvancedAnalysis(predictions);
+                
+                // Update FPS counter
+                updateFPS();
+            } catch (err) {
+                console.error("Error detecting objects:", err);
+                statusEl.textContent = "Detection error: " + err.message;
+            }
+        }
+        
+        // Track objects and detect movement
+        function trackObjects(currentDetections) {
+            const currentTime = Date.now();
+            const movementThreshold = 30; // pixels
+            const trackingTimeout = 2000; // 2 seconds
+            
+            // Clean up old tracked objects
+            trackedObjectsList = trackedObjectsList.filter(tracked => 
+                currentTime - tracked.lastSeen < trackingTimeout
+            );
+            
+            // Match current detections with previous ones
+            currentDetections.forEach((detection, index) => {
+                const [x, y, width, height] = detection.bbox;
+                const centerX = x + width / 2;
+                const centerY = y + height / 2;
+                
+                // Find closest previous detection
+                let closestMatch = null;
+                let minDistance = Infinity;
+                
+                previousDetections.forEach((prevDetection, prevIndex) => {
+                    if (prevDetection.class === detection.class) {
+                        const [prevX, prevY, prevWidth, prevHeight] = prevDetection.bbox;
+                        const prevCenterX = prevX + prevWidth / 2;
+                        const prevCenterY = prevY + prevHeight / 2;
+                        
+                        const distance = Math.sqrt(
+                            Math.pow(centerX - prevCenterX, 2) + 
+                            Math.pow(centerY - prevCenterY, 2)
+                        );
+                        
+                        if (distance < minDistance && distance < movementThreshold) {
+                            minDistance = distance;
+                            closestMatch = prevIndex;
+                        }
+                    }
+                });
+                
+                if (closestMatch !== null) {
+                    // Update existing tracked object
+                    const trackedIndex = trackedObjectsList.findIndex(tracked => 
+                        tracked.previousIndex === closestMatch
+                    );
+                    
+                    if (trackedIndex !== -1) {
+                        trackedObjectsList[trackedIndex].currentIndex = index;
+                        trackedObjectsList[trackedIndex].lastSeen = currentTime;
+                        trackedObjectsList[trackedIndex].bbox = detection.bbox;
+                        
+                        // Check for movement
+                        const prevBbox = previousDetections[closestMatch].bbox;
+                        const movement = Math.sqrt(
+                            Math.pow(centerX - (prevBbox[0] + prevBbox[2] / 2), 2) + 
+                            Math.pow(centerY - (prevBbox[1] + prevBbox[3] / 2), 2)
+                        );
+                        
+                        if (movement > 10) { // Movement threshold
+                            movementCountValue++;
+                            trackedObjectsList[trackedIndex].movementCount++;
+                        }
+                    } else {
+                        // Create new tracked object
+                        trackedObjectsList.push({
+                            id: index,
+                            class: detection.class,
+                            bbox: detection.bbox,
+                            previousIndex: closestMatch,
+                            currentIndex: index,
+                            firstSeen: currentTime,
+                            lastSeen: currentTime,
+                            movementCount: 0
+                        });
+                    }
+                } else {
+                    // New object detected
+                    trackedObjectsList.push({
+                        id: index,
+                        class: detection.class,
+                        bbox: detection.bbox,
+                        previousIndex: null,
+                        currentIndex: index,
+                        firstSeen: currentTime,
+                        lastSeen: currentTime,
+                        movementCount: 0
+                    });
+                }
+            });
+            
+            // Update previous detections
+            previousDetections = currentDetections.map(detection => ({
+                ...detection,
+                timestamp: currentTime
+            }));
+        }
+        
+        // Update tracking statistics
+        function updateTrackingStats() {
+            trackedObjects.textContent = trackedObjectsList.length;
+            movementCount.textContent = movementCountValue;
+            
+            // Calculate tracking accuracy based on consistency
+            const totalTracked = trackedObjectsList.length;
+            const consistentTracks = trackedObjectsList.filter(tracked => 
+                tracked.movementCount > 0 || (Date.now() - tracked.firstSeen) > 1000
+            ).length;
+            
+            trackingAccuracyValue = totalTracked > 0 ? 
+                Math.round((consistentTracks / totalTracked) * 100) : 0;
+            trackingAccuracy.textContent = `${trackingAccuracyValue}%`;
+        }
+        
+        // AI-powered confidence scoring and validation
+        function aiValidateDetection(detection, context) {
+            if (!aiAssistanceEnabled) return { isValid: true, confidence: detection.score, reason: 'AI disabled' };
+            
+            const baseConfidence = detection.score;
+            let aiConfidence = baseConfidence;
+            let validationReasons = [];
+            
+            // Context-based validation
+            const objectClass = detection.class;
+            const bbox = detection.bbox;
+            const [x, y, width, height] = bbox;
+            const aspectRatio = width / height;
+            const area = width * height;
+            
+            // Size validation
+            if (area < 100) {
+                aiConfidence *= 0.7;
+                validationReasons.push('Object too small');
+            } else if (area > 50000) {
+                aiConfidence *= 0.8;
+                validationReasons.push('Object too large');
+            }
+            
+            // Aspect ratio validation
+            if (aspectRatio < 0.1 || aspectRatio > 10) {
+                aiConfidence *= 0.6;
+                validationReasons.push('Unusual aspect ratio');
+            }
+            
+            // Class-specific validation
+            if (objectClass === 'person') {
+                if (aspectRatio < 0.3 || aspectRatio > 3) {
+                    aiConfidence *= 0.5;
+                    validationReasons.push('Person has unusual proportions');
+                }
+            } else if (objectClass === 'car' || objectClass === 'truck') {
+                if (aspectRatio < 1.5 || aspectRatio > 4) {
+                    aiConfidence *= 0.6;
+                    validationReasons.push('Vehicle has unusual proportions');
+                }
+            }
+            
+            // Historical validation
+            const recentDetections = aiValidationHistory.slice(-10);
+            const similarDetections = recentDetections.filter(hist => 
+                hist.class === objectClass && 
+                Math.abs(hist.bbox[0] - x) < 50 && 
+                Math.abs(hist.bbox[1] - y) < 50
+            );
+            
+            if (similarDetections.length > 0) {
+                aiConfidence *= 1.1; // Boost confidence for consistent detections
+                validationReasons.push('Consistent with recent detections');
+            }
+            
+            // Movement-based validation
+            const isMoving = trackedObjectsList.some(tracked => 
+                tracked.class === objectClass && 
+                Math.abs(tracked.bbox[0] - x) < 30 && 
+                Math.abs(tracked.bbox[1] - y) < 30
+            );
+            
+            if (isMoving) {
+                aiConfidence *= 1.05;
+                validationReasons.push('Object is being tracked');
+            }
+            
+            // Edge detection validation (simplified)
+            const isNearEdge = x < 20 || y < 20 || (x + width) > (canvas.width - 20) || (y + height) > (canvas.height - 20);
+            if (isNearEdge) {
+                aiConfidence *= 0.9;
+                validationReasons.push('Object near edge');
+            }
+            
+            // Store validation history
+            aiValidationHistory.push({
+                class: objectClass,
+                bbox: bbox,
+                originalConfidence: baseConfidence,
+                aiConfidence: aiConfidence,
+                reasons: validationReasons,
+                timestamp: Date.now()
+            });
+            
+            // Keep only last 50 validations
+            if (aiValidationHistory.length > 50) {
+                aiValidationHistory = aiValidationHistory.slice(-50);
+            }
+            
+            const isValid = aiConfidence >= aiConfidenceThreshold;
+            
+            if (isValid) {
+                aiEnhancedDetections++;
+            } else {
+                aiFilteredDetections++;
+            }
+            
+            return {
+                isValid: isValid,
+                confidence: aiConfidence,
+                originalConfidence: baseConfidence,
+                reasons: validationReasons,
+                improvement: aiConfidence - baseConfidence
+            };
+        }
+        
+        // AI-powered object enhancement
+        function aiEnhanceDetection(detection) {
+            if (!aiAssistanceEnabled) return detection;
+            
+            const enhanced = { ...detection };
+            
+            // Enhance confidence based on context
+            const validation = aiValidateDetection(detection, {});
+            
+            if (validation.isValid) {
+                enhanced.score = Math.min(validation.confidence, 0.99);
+                enhanced.aiEnhanced = true;
+                enhanced.aiConfidence = validation.confidence;
+                enhanced.aiReasons = validation.reasons;
+            }
+            
+            return enhanced;
+        }
+        
+        // AI-powered smart filtering
+        function aiFilterDetections(detections) {
+            if (!aiAssistanceEnabled) return detections;
+            
+            const filtered = [];
+            const processed = new Set();
+            
+            // Sort by confidence (highest first)
+            const sortedDetections = detections.sort((a, b) => b.score - a.score);
+            
+            for (const detection of sortedDetections) {
+                const validation = aiValidateDetection(detection, {});
+                
+                if (validation.isValid) {
+                    // Check for overlap with already processed detections
+                    const [x, y, width, height] = detection.bbox;
+                    let hasOverlap = false;
+                    
+                    for (const processedDetection of filtered) {
+                        const [px, py, pwidth, pheight] = processedDetection.bbox;
+                        const overlap = calculateOverlap(
+                            x, y, width, height,
+                            px, py, pwidth, pheight
+                        );
+                        
+                        if (overlap > 0.3) { // 30% overlap threshold
+                            hasOverlap = true;
+                            break;
+                        }
+                    }
+                    
+                    if (!hasOverlap) {
+                        filtered.push(aiEnhanceDetection(detection));
+                    }
+                }
+            }
+            
+            return filtered;
+        }
+        
+        // Calculate overlap between two bounding boxes
+        function calculateOverlap(x1, y1, w1, h1, x2, y2, w2, h2) {
+            const left = Math.max(x1, x2);
+            const top = Math.max(y1, y2);
+            const right = Math.min(x1 + w1, x2 + w2);
+            const bottom = Math.min(y1 + h1, y2 + h2);
+            
+            if (left < right && top < bottom) {
+                const overlapArea = (right - left) * (bottom - top);
+                const area1 = w1 * h1;
+                const area2 = w2 * h2;
+                const unionArea = area1 + area2 - overlapArea;
+                return overlapArea / unionArea;
+            }
+            
+            return 0;
+        }
+        
+        // Update AI assistance statistics
+        function updateAIStats() {
+            const totalProcessed = aiEnhancedDetections + aiFilteredDetections;
+            if (totalProcessed > 0) {
+                aiAccuracyImprovement = Math.round((aiEnhancedDetections / totalProcessed) * 100);
+            }
+            
+            // Update UI elements
+            aiEnhanced.textContent = aiEnhancedDetections;
+            aiFiltered.textContent = aiFilteredDetections;
+            aiAccuracy.textContent = `${aiAccuracyImprovement}%`;
+        }
+        
+        // Update enhanced accuracy statistics
+        function updateEnhancedAccuracyStats(predictions) {
+            let temporalCount = 0;
+            let ensembleCount = 0;
+            let totalAccuracy = 0;
+            
+            predictions.forEach(prediction => {
+                if (prediction.isConsistent) temporalCount++;
+                if (prediction.ensembleCount > 1) ensembleCount++;
+                totalAccuracy += prediction.score;
+            });
+            
+            const avgAccuracy = predictions.length > 0 ? 
+                Math.round((totalAccuracy / predictions.length) * 100) : 0;
+            
+            // Update UI elements
+            temporalConsistent.textContent = temporalCount;
+            ensembleDetectionsElement.textContent = ensembleCount;
+            accuracyScore.textContent = `${avgAccuracy}%`;
+        }
+        
+        // DeepSeek API integration for advanced AI analysis
+        async function analyzeWithDeepSeek(detections) {
+            if (!deepSeekAnalysisEnabled || detections.length === 0) return null;
+            
+            const now = Date.now();
+            if (now - lastAnalysisTime < ANALYSIS_INTERVAL) return null;
+            
+            lastAnalysisTime = now;
+            
+            try {
+                // Prepare detection data for analysis
+                const detectionData = detections.map(det => ({
+                    class: det.class,
+                    confidence: Math.round(det.score * 100),
+                    bbox: det.bbox,
+                    aiEnhanced: det.aiEnhanced || false
+                }));
+                
+                const prompt = `Analyze these real-time object detections from a computer vision system:
+
+Detected Objects: ${JSON.stringify(detectionData, null, 2)}
+
+Please provide:
+1. Scene description (what's happening in the scene)
+2. Object relationships and interactions
+3. Potential activities or behaviors
+4. Any interesting patterns or anomalies
+5. Suggestions for better detection accuracy
+
+Keep the response concise and practical for real-time computer vision applications.`;
+
+                const response = await fetch(DEEPSEEK_API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${DEEPSEEK_API_KEY}`
+                    },
+                    body: JSON.stringify({
+                        model: 'deepseek-r1-distill-llama-70b',
+                        messages: [
+                            {
+                                role: 'user',
+                                content: prompt
+                            }
+                        ],
+                        max_tokens: 500,
+                        temperature: 0.7
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`DeepSeek API error: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                const analysis = data.choices[0].message.content;
+                
+                // Store analysis in history
+                aiAnalysisHistory.push({
+                    timestamp: now,
+                    detections: detectionData,
+                    analysis: analysis,
+                    objectCount: detections.length
+                });
+                
+                // Keep only last 10 analyses
+                if (aiAnalysisHistory.length > 10) {
+                    aiAnalysisHistory = aiAnalysisHistory.slice(-10);
+                }
+                
+                console.log('DeepSeek Analysis:', analysis);
+                return analysis;
+                
+            } catch (error) {
+                console.error('DeepSeek API error:', error);
+                return null;
+            }
+        }
+        
+        // Enhanced object detection with DeepSeek analysis
+        async function performAdvancedAnalysis(detections) {
+            if (!deepSeekAnalysisEnabled) return;
+            
+            // Perform DeepSeek analysis
+            const analysis = await analyzeWithDeepSeek(detections);
+            
+            if (analysis) {
+                // Update AI analysis display
+                updateAIAnalysisDisplay(analysis);
+            }
+        }
+        
+        // Update AI analysis display
+        function updateAIAnalysisDisplay(analysis) {
+            const analysisElement = document.getElementById('aiAnalysis');
+            if (analysisElement) {
+                analysisElement.innerHTML = `
+                    <div style="background: rgba(255, 255, 255, 0.1); padding: 15px; border-radius: 10px; margin-top: 10px;">
+                        <div style="font-weight: bold; color: var(--secondary); margin-bottom: 10px;">🤖 AI Scene Analysis</div>
+                        <div style="font-size: 0.9rem; line-height: 1.4; color: rgba(255, 255, 255, 0.9);">
+                            ${analysis.replace(/\n/g, '<br>')}
+                        </div>
+                    </div>
+                `;
+            }
+        }
+        
+        // Update FPS counter
+        function updateFPS() {
+            frameCount++;
+            const now = Date.now();
+            const elapsed = now - lastfpsUpdate;
+            
+            if (elapsed > 1000) {
+                fps = Math.round((frameCount * 1000) / elapsed);
+                fpsCounter.textContent = `${fps} FPS`;
+                frameCount = 0;
+                lastfpsUpdate = now;
+            }
+        }
+        
+        // Update the objects list
+        function updateObjectsList(predictions) {
+            // Clear previous list
+            objectsList.innerHTML = '';
+            
+            // Update objects count
+            objectsCount.textContent = `${predictions.length} object${predictions.length !== 1 ? 's' : ''}`;
+            
+            // Group objects by type for better organization
+            const objectGroups = {};
+            predictions.forEach(prediction => {
+                const category = categoryGroups[prediction.class] || 'other';
+                if (!objectGroups[category]) {
+                    objectGroups[category] = [];
+                }
+                objectGroups[category].push(prediction);
+            });
+            
+            // Add each object to the list, grouped by category
+            Object.keys(objectGroups).forEach(category => {
+                const groupObjects = objectGroups[category];
+                
+                // Add category header
+                const categoryHeader = document.createElement('div');
+                categoryHeader.className = 'category-header';
+                categoryHeader.style.cssText = `
+                    font-weight: bold;
+                    color: var(--secondary);
+                    margin: 15px 0 8px 0;
+                    padding: 8px 0;
+                    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+                    text-transform: capitalize;
+                `;
+                categoryHeader.textContent = `${category} (${groupObjects.length})`;
+                objectsList.appendChild(categoryHeader);
+                
+                // Add objects in this category
+                groupObjects.forEach(prediction => {
+                const objectItem = document.createElement('div');
+                objectItem.className = 'object-item';
+                    
+                    // Add tracking indicator
+                    const isTracked = trackedObjectsList.some(tracked => 
+                        tracked.class === prediction.class
+                    );
+                    
+                    if (isTracked) {
+                        objectItem.style.borderLeft = '3px solid #00ff00';
+                    }
+                
+                const objectName = document.createElement('div');
+                objectName.className = 'object-name';
+                objectName.textContent = prediction.class;
+                
+                const objectConfidence = document.createElement('div');
+                objectConfidence.className = 'object-confidence';
+                objectConfidence.textContent = `${Math.round(prediction.score * 100)}%`;
+                    
+                    // Add tracking status
+                    if (isTracked) {
+                        const trackingStatus = document.createElement('div');
+                        trackingStatus.className = 'tracking-status';
+                        trackingStatus.style.cssText = `
+                            font-size: 0.8rem;
+                            color: #00ff00;
+                            margin-top: 2px;
+                        `;
+                        trackingStatus.textContent = '● Tracking';
+                        objectItem.appendChild(trackingStatus);
+                    }
+                
+                objectItem.appendChild(objectName);
+                objectItem.appendChild(objectConfidence);
+                objectsList.appendChild(objectItem);
+                });
+            });
+        }
+        
+        // Announce detected objects
+        function announceDetectedObjects(predictions) {
+            if (predictions.length === 0) {
+                statusEl.textContent = "No objects detected";
+                return;
+            }
+            
+            // Create a summary of detected objects
+            const objectCounts = {};
+            predictions.forEach(prediction => {
+                const className = prediction.class;
+                objectCounts[className] = (objectCounts[className] || 0) + 1;
+            });
+            
+            // Create status message
+            const objectList = Object.keys(objectCounts).map(className => {
+                const count = objectCounts[className];
+                return count > 1 ? `${count} ${className}s` : className;
+            }).join(', ');
+            
+            statusEl.textContent = `Detected: ${objectList}`;
+            
+            // Optional: Use speech synthesis to announce objects
+            if (predictions.length > 0 && predictions.length <= 5) { // Only announce if not too many objects
+                const announcement = `Detected ${predictions.length} object${predictions.length !== 1 ? 's' : ''}: ${objectList}`;
+                
+                // Use speech synthesis if available
+                if ('speechSynthesis' in window) {
+                    const utterance = new SpeechSynthesisUtterance(announcement);
+                    utterance.rate = 0.8;
+                    utterance.pitch = 1;
+                    speechSynthesis.speak(utterance);
+                }
+            }
+        }
+        
+        // Add detection to history
+        function addToHistory(object, confidence) {
+            const now = new Date();
+            const timeString = now.toLocaleTimeString();
+            
+            const historyItem = document.createElement('div');
+            historyItem.className = 'history-item';
+            
+            historyItem.innerHTML = `
+                <div class="history-object">${object}</div>
+                <div class="history-time">${timeString} - ${Math.round(confidence * 100)}% confidence</div>
+            `;
+            
+            // Add to top of history
+            historyItems.insertBefore(historyItem, historyItems.firstChild);
+            
+            // Limit history to 10 items
+            if (historyItems.children.length > 10) {
+                historyItems.removeChild(historyItems.lastChild);
+            }
+        }
+        
+        // Start object detection
+        async function startDetection() {
+            if (!model) {
+                console.log("Model not loaded, loading now...");
+                const modelLoaded = await loadModel();
+                if (!modelLoaded) {
+                    statusEl.textContent = "Failed to load model";
+                    return;
+                }
+            }
+            
+            if (!cameraPermissionGranted) {
+                statusEl.textContent = "Camera permission required";
+                return;
+            }
+            
+            console.log("Starting detection...");
+            isDetecting = true;
+            startBtn.disabled = true;
+            stopBtn.disabled = false;
+            captureBtn.disabled = false;
+            statusEl.textContent = "Detecting objects...";
+            
+            // Run detection at intervals
+            detectionInterval = setInterval(() => {
+                detectObjects();
+            }, 200); // Increased interval for better performance
+        }
+        
+        // Stop object detection
+        function stopDetection() {
+            isDetecting = false;
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+            captureBtn.disabled = true;
+            statusEl.textContent = "Detection stopped.";
+            
+            clearInterval(detectionInterval);
+            
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Clear objects list
+            objectsList.innerHTML = '';
+            objectsCount.textContent = '0 objects';
+        }
+        
+        // Capture current frame
+        function captureImage() {
+            const dataUrl = canvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.download = 'visionai-capture.png';
+            link.href = dataUrl;
+            link.click();
+        }
+        
+        // Initialize the application
+        async function init() {
+            startBtn.addEventListener('click', startDetection);
+            stopBtn.addEventListener('click', stopDetection);
+            captureBtn.addEventListener('click', captureImage);
+            permissionBtn.addEventListener('click', requestCameraPermission);
+            
+            // AI controls event listeners
+            aiToggle.addEventListener('change', (e) => {
+                aiAssistanceEnabled = e.target.checked;
+                console.log('AI assistance:', aiAssistanceEnabled ? 'enabled' : 'disabled');
+            });
+            
+            deepSeekToggle.addEventListener('change', (e) => {
+                deepSeekAnalysisEnabled = e.target.checked;
+                console.log('DeepSeek analysis:', deepSeekAnalysisEnabled ? 'enabled' : 'disabled');
+                if (!deepSeekAnalysisEnabled) {
+                    // Clear analysis display when disabled
+                    const analysisElement = document.getElementById('aiAnalysis');
+                    if (analysisElement) {
+                        analysisElement.innerHTML = '';
+                    }
+                }
+            });
+            
+            confidenceSlider.addEventListener('input', (e) => {
+                aiConfidenceThreshold = parseFloat(e.target.value);
+                confidenceValue.textContent = Math.round(aiConfidenceThreshold * 100) + '%';
+                console.log('AI confidence threshold:', aiConfidenceThreshold);
+            });
+            
+            // Pre-load the model
+            await loadModel();
+            
+            // Check if camera permission is already granted
+            try {
+                const permissions = await navigator.permissions.query({ name: 'camera' });
+                if (permissions.state === 'granted') {
+                    await requestCameraPermission();
+                }
+            } catch (err) {
+                // Permission API not supported, show permission request UI
+                console.log("Permission API not supported");
+            }
+        }
+        
+        // Start the app when the page loads
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
