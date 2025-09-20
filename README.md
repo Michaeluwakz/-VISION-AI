@@ -203,17 +203,10 @@ The application provides real-time statistics:
 - [ ] Advanced tracking algorithms
 - [ ] Real-time alerts and notifications
 
-## 📝 License
-
-This project is open source and available under the MIT License.
 
 ## 🤝 Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
-
-## 📞 Support
-
-For support, please open an issue in the repository or contact the development team.
 
 ---
 
